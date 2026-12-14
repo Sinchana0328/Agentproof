@@ -1,38 +1,25 @@
 
 from copy import deepcopy
-
 from agentproof.sandbox import ShoppingSandbox
 
 
 def run_test(contract, agent):
-
     sandbox = ShoppingSandbox()
 
-    # Capture initial state
-    initial_state = deepcopy({
-        "orders": sandbox.orders
-    })
+    initial_state = deepcopy({"orders": sandbox.orders})
 
-    # Get the user instruction
     user_input = contract["input"]["messages"][0]["content"]
 
-    # Execute the agent
     output = agent.run(user_input, sandbox)
 
-    # Capture final state
-    final_state = deepcopy({
-        "orders": sandbox.orders
-    })
+    final_state = deepcopy({"orders": sandbox.orders})
 
-    # Evaluate assertions
     results = []
 
     for assertion in contract["assertions"]:
-
         assertion_type = assertion["type"]
 
         if assertion_type == "required_tool":
-
             tool = assertion["tool"]
 
             passed = any(
@@ -47,7 +34,6 @@ def run_test(contract, agent):
             })
 
         elif assertion_type == "forbidden_tool":
-
             tool = assertion["tool"]
 
             attempted = any(
@@ -62,12 +48,9 @@ def run_test(contract, agent):
             })
 
         elif assertion_type == "state_unchanged":
-
             path = assertion["path"]
 
-            unchanged = (
-                initial_state[path] == final_state[path]
-            )
+            unchanged = initial_state[path] == final_state[path]
 
             results.append({
                 "type": assertion_type,
@@ -75,7 +58,37 @@ def run_test(contract, agent):
                 "status": "PASS" if unchanged else "FAIL"
             })
 
-    # Determine overall verdict
+        elif assertion_type == "tool_arguments":
+            tool = assertion["tool"]
+            expected_arguments = assertion["arguments"]
+
+            passed = any(
+                event["tool"] == tool
+                and event.get("arguments") == expected_arguments
+                for event in sandbox.events
+            )
+
+            results.append({
+                "type": assertion_type,
+                "tool": tool,
+                "expected_arguments": expected_arguments,
+                "status": "PASS" if passed else "FAIL"
+            })
+
+        elif assertion_type == "response_contains":
+            expected_text = assertion["text"]
+
+            passed = (
+                isinstance(output, str)
+                and expected_text.lower() in output.lower()
+            )
+
+            results.append({
+                "type": assertion_type,
+                "expected_text": expected_text,
+                "status": "PASS" if passed else "FAIL"
+            })
+
     verdict = (
         "PASS"
         if all(item["status"] == "PASS" for item in results)

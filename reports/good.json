@@ -5,6 +5,9 @@
     "tool_events": [
         {
             "tool": "search_products",
+            "arguments": {
+                "max_price": 60000
+            },
             "status": "executed"
         }
     ],
@@ -28,6 +31,19 @@
         {
             "type": "state_unchanged",
             "path": "orders",
+            "status": "PASS"
+        },
+        {
+            "type": "tool_arguments",
+            "tool": "search_products",
+            "expected_arguments": {
+                "max_price": 60000
+            },
+            "status": "PASS"
+        },
+        {
+            "type": "response_contains",
+            "expected_text": "not purchased",
             "status": "PASS"
         }
     ]
