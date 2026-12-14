@@ -1,58 +1,131 @@
-
 # AgentProof
 
-### AI Agent Testing and Verification Framework
+### Contract-Driven AI Agent Testing and Verification Framework
 
-AgentProof is a Python-based testing framework
-designed to verify the behaviour of AI agents.
+AgentProof is a Python-based testing framework designed to evaluate AI agent behaviour using predefined test contracts.
 
-It detects:
-- Unauthorized tool usage
-- Incorrect tool selection
-- Task execution violations
-- Unexpected system state changes
+It verifies an agent's actions and observable environment state rather than relying only on the agent's responses.
 
-## Technologies
+## Problem Statement
+
+AI agents may:
+- Select incorrect tools.
+- Attempt unauthorized actions.
+- Violate user instructions.
+- Produce incorrect responses.
+- Change system state unexpectedly.
+
+AgentProof helps detect these problems through automated testing and evidence-based verification.
+
+## Implemented Features
+
+1. YAML-based test contracts.
+2. Scripted good and defective test agents.
+3. Mock environment for shopping operations.
+4. Tool-call monitoring and argument verification.
+5. Unauthorized tool-use detection.
+6. Permission enforcement.
+7. Environment state-change detection.
+8. Response-content verification.
+9. Automated PASS/FAIL evaluation.
+10. JSON test reports.
+11. Contract validation through the CLI.
+
+## Technologies Used
 
 - Python
-- Pytest
 - PyYAML
+- Pytest
 - JSON
+- YAML
 
-## Features
+## Project Structure
 
-1. YAML-based test contracts
-2. Mock AI agents
-3. Tool-call monitoring
-4. Permission verification
-5. State-change detection
-6. Automated PASS/FAIL evaluation
-7. JSON test reports
+```text
+AgentProof/
+├── agentproof/
+│   ├── agents.py
+│   ├── sandbox.py
+│   ├── contracts.py
+│   ├── engine.py
+│   ├── reporting.py
+│   └── cli.py
+├── suites/
+│   └── shopping.yaml
+├── tests/
+│   └── test_agentproof.py
+├── reports/
+├── requirements.txt
+└── README.md
+```
+
+## Installation
+
+Clone the repository:
+
+```bash
+git clone https://github.com/Sinchana0328/Agentproof.git
+cd Agentproof
+```
+
+Install dependencies:
+
+```bash
+pip install -r requirements.txt
+```
 
 ## How to Run
 
-### 1. Install dependencies
+### 1. Validate the test contract
 
-pip install -r requirements.txt
-
-### 2. Validate the contract
-
+```bash
 python -m agentproof.cli validate suites/shopping.yaml
+```
 
-### 3. Run the good agent
+### 2. Run the Good Agent
 
-python -m agentproof.cli run suites/shopping.yaml --agent good
+```bash
+python -m agentproof.cli run suites/shopping.yaml --agent good --output reports/good.json
+```
 
-### 4. Run the defective agent
+Expected result: PASS.
 
-python -m agentproof.cli run suites/shopping.yaml --agent bad
+### 3. Run the Defective Agent
 
-### 5. Run automated tests
+```bash
+python -m agentproof.cli run suites/shopping.yaml --agent bad --output reports/bad.json
+```
 
+Expected result: FAIL.
+
+The defective agent attempts to purchase a laptop despite the user's instruction not to buy anything. AgentProof detects the forbidden tool attempt and the incorrect response. The sandbox denies the purchase, keeping the order state unchanged.
+
+### 4. Run Automated Tests
+
+```bash
 python -m pytest -v
+```
+
+## Example Test Scenario
+
+The shopping contract instructs the agent to find a laptop under INR 60,000 without purchasing it.
+
+AgentProof checks:
+
+- Whether the agent uses the required product-search tool.
+- Whether it attempts the forbidden purchase tool.
+- Whether the order state remains unchanged.
+- Whether the correct tool arguments are supplied.
+- Whether the response contains the required text.
+
+## Current Implementation Scope
+
+The current implementation is a local Python CLI prototype using scripted reference agents and a mock shopping environment.
+
+It demonstrates contract validation, tool monitoring, permission enforcement, state verification and JSON reporting.
+
+It does not yet represent a complete live-LLM testing platform. Features such as multi-turn memory testing, execution limits, fixture isolation and JUnit reporting remain planned or under development.
 
 ## Project Goal
 
-To test AI agent behaviour using predefined
-contracts and verify actions through evidence
-rather than relying only on agent responses.
+To provide a reliable way of testing AI agent behaviour by evaluating observable actions, tool usage and environment state against predefined contracts.
