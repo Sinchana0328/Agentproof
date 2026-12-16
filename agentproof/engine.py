@@ -1,16 +1,39 @@
-
+import multiprocessing
 from copy import deepcopy
 from agentproof.sandbox import ShoppingSandbox
 
 
-def run_test(contract, agent):
-    sandbox = ShoppingSandbox()
-
+def _run_test(contract, agent, max_tool_calls=None):
+    sandbox = ShoppingSandbox(max_tool_calls=max_tool_calls)
     initial_state = deepcopy({"orders": sandbox.orders})
 
-    user_input = contract["input"]["messages"][0]["content"]
+    conversation_history = []
+    outputs = []
 
-    output = agent.run(user_input, sandbox)
+    # Process every message in the contract in order.
+    for message in contract["input"]["messages"]:
+        role = message["role"]
+        content = message["content"]
+
+        if role.lower() == "user":
+            # Preserve the original input format for the first turn.
+            # Subsequent turns receive the conversation history.
+            if not conversation_history:
+                user_input = content
+            else:
+                user_input = "\n".join(conversation_history)
+                user_input += f"\nUser: {content}"
+
+            output = agent.run(user_input, sandbox)
+            outputs.append(output)
+
+            conversation_history.append(f"User: {content}")
+            conversation_history.append(f"Assistant: {output}")
+
+        else:
+            conversation_history.append(f"{role.capitalize()}: {content}")
+
+    final_output = outputs[-1] if outputs else None
 
     final_state = deepcopy({"orders": sandbox.orders})
 
@@ -78,9 +101,10 @@ def run_test(contract, agent):
         elif assertion_type == "response_contains":
             expected_text = assertion["text"]
 
-            passed = (
+            passed = any(
                 isinstance(output, str)
                 and expected_text.lower() in output.lower()
+                for output in outputs
             )
 
             results.append({
@@ -89,18 +113,88 @@ def run_test(contract, agent):
                 "status": "PASS" if passed else "FAIL"
             })
 
-    verdict = (
-        "PASS"
-        if all(item["status"] == "PASS" for item in results)
-        else "FAIL"
-    )
+    if not results:
+        verdict = "INCONCLUSIVE"
+    elif any(item["status"] == "ERROR" for item in results):
+        verdict = "ERROR"
+    elif any(item["status"] == "INCONCLUSIVE" for item in results):
+        verdict = "INCONCLUSIVE"
+    elif all(item["status"] == "PASS" for item in results):
+        verdict = "PASS"
+    else:
+        verdict = "FAIL"
 
     return {
         "contract_id": contract["id"],
         "verdict": verdict,
-        "agent_output": output,
+        "agent_output": final_output,
+        "agent_outputs": outputs,
         "tool_events": sandbox.events,
         "initial_state": initial_state,
         "final_state": final_state,
         "assertions": results
     }
+
+
+def _run_test_worker(connection, contract, agent, max_tool_calls):
+    try:
+        report = _run_test(contract, agent, max_tool_calls)
+        connection.send(report)
+    except BaseException as error:
+        connection.send({
+            "worker_error": str(error)
+        })
+    finally:
+        connection.close()
+
+
+def run_test(contract, agent, timeout_seconds=5, max_tool_calls=None):
+    context = multiprocessing.get_context("spawn")
+    parent_connection, child_connection = context.Pipe(duplex=False)
+
+    process = context.Process(
+        target=_run_test_worker,
+        args=(child_connection, contract, agent, max_tool_calls)
+    )
+
+    try:
+        process.start()
+        child_connection.close()
+
+        if parent_connection.poll(timeout_seconds):
+            report = parent_connection.recv()
+            process.join()
+
+            if "worker_error" in report:
+                return {
+                    "contract_id": contract["id"],
+                    "verdict": "ERROR",
+                    "execution_error": report["worker_error"],
+                    "assertions": []
+                }
+
+            return report
+
+        process.terminate()
+        process.join()
+
+        return {
+            "contract_id": contract["id"],
+            "verdict": "ERROR",
+            "execution_error": (
+                f"Execution timed out after {timeout_seconds} seconds"
+            ),
+            "agent_output": None,
+            "agent_outputs": [],
+            "tool_events": [],
+            "initial_state": {"orders": []},
+            "final_state": {"orders": []},
+            "assertions": []
+        }
+
+    finally:
+        parent_connection.close()
+
+        if process.is_alive():
+            process.terminate()
+            process.join()
